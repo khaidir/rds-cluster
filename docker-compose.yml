@@ -1,0 +1,335 @@
+version: '3.8'
+
+services:
+  pg-master:
+    image: postgres:16-alpine
+    container_name: pg-master
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - ./config/postgres/master/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./config/postgres/master/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./config/postgres/master/init-replication.sh:/docker-entrypoint-initdb.d/init-replication.sh
+      - ./config/postgres/ssl:/etc/postgresql/ssl
+      - ./data/postgres/master:/var/lib/postgresql/data
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    networks:
+      - rds-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  postgres-exporter-master:
+    image: prometheuscommunity/postgres-exporter
+    container_name: postgres-exporter-master
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg-master:5432/${POSTGRES_DB}?sslmode=disable"
+    networks:
+      - rds-net
+    depends_on:
+      pg-master:
+        condition: service_healthy
+
+  pg-replica-1:
+    image: postgres:16-alpine
+    container_name: pg-replica-1
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - ./config/postgres/replica/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./config/postgres/replica/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./config/postgres/ssl:/etc/postgresql/ssl
+      - ./data/postgres/replica-1:/var/lib/postgresql/data
+    command: >
+      sh -c "
+      set -ex;
+      chown -R postgres:postgres /var/lib/postgresql/data;
+      chmod 700 /var/lib/postgresql/data;
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        echo 'Waiting for master to be ready...';
+        until pg_isready -h pg-master -U ${POSTGRES_USER} -d ${POSTGRES_DB}; do sleep 2; done;
+        echo 'Cleaning data directory...';
+        rm -rf /var/lib/postgresql/data/*;
+        echo 'Performing base backup from master...';
+        PGPASSWORD=${REPLICATION_PASSWORD} su-exec postgres pg_basebackup -h pg-master -D /var/lib/postgresql/data -U replicator -v -P -R;
+        echo 'Base backup completed';
+      fi;
+      touch /var/lib/postgresql/data/standby.signal;
+      chown postgres:postgres /var/lib/postgresql/data/standby.signal;
+      exec su-exec postgres postgres -c config_file=/etc/postgresql/postgresql.conf -c hba_file=/etc/postgresql/pg_hba.conf
+      "
+    networks:
+      - rds-net
+    depends_on:
+      pg-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  postgres-exporter-replica-1:
+    image: prometheuscommunity/postgres-exporter
+    container_name: postgres-exporter-replica-1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg-replica-1:5432/${POSTGRES_DB}?sslmode=disable"
+    networks:
+      - rds-net
+    depends_on:
+      pg-replica-1:
+        condition: service_healthy
+
+  pg-replica-2:
+    image: postgres:16-alpine
+    container_name: pg-replica-2
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - ./config/postgres/replica/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./config/postgres/replica/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./config/postgres/ssl:/etc/postgresql/ssl
+      - ./data/postgres/replica-2:/var/lib/postgresql/data
+    command: >
+      sh -c "
+      set -ex;
+      chown -R postgres:postgres /var/lib/postgresql/data;
+      chmod 700 /var/lib/postgresql/data;
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        echo 'Waiting for master to be ready...';
+        until pg_isready -h pg-master -U ${POSTGRES_USER} -d ${POSTGRES_DB}; do sleep 2; done;
+        echo 'Cleaning data directory...';
+        rm -rf /var/lib/postgresql/data/*;
+        echo 'Performing base backup from master...';
+        PGPASSWORD=${REPLICATION_PASSWORD} su-exec postgres pg_basebackup -h pg-master -D /var/lib/postgresql/data -U replicator -v -P -R;
+        echo 'Base backup completed';
+      fi;
+      touch /var/lib/postgresql/data/standby.signal;
+      chown postgres:postgres /var/lib/postgresql/data/standby.signal;
+      exec su-exec postgres postgres -c config_file=/etc/postgresql/postgresql.conf -c hba_file=/etc/postgresql/pg_hba.conf
+      "
+    networks:
+      - rds-net
+    depends_on:
+      pg-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  postgres-exporter-replica-2:
+    image: prometheuscommunity/postgres-exporter
+    container_name: postgres-exporter-replica-2
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg-replica-2:5432/${POSTGRES_DB}?sslmode=disable"
+    networks:
+      - rds-net
+    depends_on:
+      pg-replica-2:
+        condition: service_healthy
+
+  pg-replica-3:
+    image: postgres:16-alpine
+    container_name: pg-replica-3
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - ./config/postgres/replica/postgresql.conf:/etc/postgresql/postgresql.conf
+      - ./config/postgres/replica/pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./config/postgres/ssl:/etc/postgresql/ssl
+      - ./data/postgres/replica-3:/var/lib/postgresql/data
+    command: >
+      sh -c "
+      set -ex;
+      chown -R postgres:postgres /var/lib/postgresql/data;
+      chmod 700 /var/lib/postgresql/data;
+      if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+        echo 'Waiting for master to be ready...';
+        until pg_isready -h pg-master -U ${POSTGRES_USER} -d ${POSTGRES_DB}; do sleep 2; done;
+        echo 'Cleaning data directory...';
+        rm -rf /var/lib/postgresql/data/*;
+        echo 'Performing base backup from master...';
+        PGPASSWORD=${REPLICATION_PASSWORD} su-exec postgres pg_basebackup -h pg-master -D /var/lib/postgresql/data -U replicator -v -P -R;
+        echo 'Base backup completed';
+      fi;
+      touch /var/lib/postgresql/data/standby.signal;
+      chown postgres:postgres /var/lib/postgresql/data/standby.signal;
+      exec su-exec postgres postgres -c config_file=/etc/postgresql/postgresql.conf -c hba_file=/etc/postgresql/pg_hba.conf
+      "
+    networks:
+      - rds-net
+    depends_on:
+      pg-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  postgres-exporter-replica-3:
+    image: prometheuscommunity/postgres-exporter
+    container_name: postgres-exporter-replica-3
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg-replica-3:5432/${POSTGRES_DB}?sslmode=disable"
+    networks:
+      - rds-net
+    depends_on:
+      pg-replica-3:
+        condition: service_healthy
+
+  proxy-db-rw:
+    image: edoburu/pgbouncer
+    container_name: proxy-db-rw
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pg-master:5432/${POSTGRES_DB}"
+    volumes:
+      - ./config/pgbouncer/master/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./config/pgbouncer/master/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "6432:6432"
+    networks:
+      - rds-net
+    depends_on:
+      pg-master:
+        condition: service_healthy
+
+  proxy-db-ro:
+    image: edoburu/pgbouncer
+    container_name: proxy-db-ro
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@haproxy:5433/${POSTGRES_DB}"
+    volumes:
+      - ./config/pgbouncer/replica/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./config/pgbouncer/replica/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "6433:6433"
+    networks:
+      - rds-net
+    depends_on:
+      - haproxy
+
+  pgbouncer-exporter:
+    image: prometheuscommunity/pgbouncer-exporter
+    container_name: pgbouncer-exporter
+    restart: unless-stopped
+    environment:
+      PGBOUNCER_EXPORTER_CONNECTION_STRING: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@proxy-db-rw:6432/pgbouncer?sslmode=disable"
+    networks:
+      - rds-net
+    depends_on:
+      - proxy-db-rw
+
+  haproxy:
+    image: haproxy:2.8-alpine
+    container_name: haproxy
+    restart: unless-stopped
+    volumes:
+      - ./config/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "5432:5432"
+      - "5433:5433"
+      - "8404:8404"
+    networks:
+      - rds-net
+    depends_on:
+      pg-master:
+        condition: service_healthy
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - rds-net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: unless-stopped
+    volumes:
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./data/prometheus:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - rds-net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+    volumes:
+      - ./config/grafana/provisioning:/etc/grafana/provisioning
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards
+      - ./data/grafana:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - rds-net
+    depends_on:
+      - prometheus
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: "admin@admin.com"
+      PGADMIN_DEFAULT_PASSWORD: "${POSTGRES_PASSWORD}"
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    volumes:
+      - ./data/pgadmin:/var/lib/pgadmin
+    ports:
+      - "5050:80"
+    networks:
+      - rds-net
+    depends_on:
+      - pg-master
+
+networks:
+  rds-net:
+    driver: bridge

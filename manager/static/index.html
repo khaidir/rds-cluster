@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RDS Cluster Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/sql/sql.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg-main: #f8fafc;
+            --sidebar: #0f172a;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            color: #1e293b;
+        }
+
+        .CodeMirror {
+            height: 400px;
+            font-family: 'Fira Code', monospace;
+            font-size: 14px;
+            border: none;
+            background: #ffffff;
+        }
+
+        .CodeMirror-scroll {
+            padding: 20px;
+        }
+
+        .nav-item {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .nav-item.active {
+            background-color: rgba(99, 102, 241, 0.1);
+            color: #818cf8;
+            border-right: 3px solid #6366f1;
+        }
+
+        .view-section {
+            animation: slideUp 0.4s cubic-bezier(0, 0, 0.2, 1);
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #e2e8f0;
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #cbd5e1;
+        }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .soft-shadow {
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
+        }
+    </style>
+</head>
+
+<body class="bg-[#f8fafc] flex h-screen overflow-hidden">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-[#0f172a] text-white flex-shrink-0 flex flex-col shadow-2xl z-20">
+        <div class="p-8">
+            <h1 class="text-2xl font-extrabold tracking-tight flex items-center gap-3">
+                <div
+                    class="w-8 h-8 bg-indigo-500 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/30">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4">
+                        </path>
+                    </svg>
+                </div>
+                <span class="bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">RDS Cloud</span>
+            </h1>
+        </div>
+        <nav class="flex-1 px-4 space-y-2">
+            <button onclick="showView('dashboard')"
+                class="nav-item active w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition-all duration-200 text-left group"
+                id="nav-dashboard">
+                <svg class="w-5 h-5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z">
+                    </path>
+                </svg>
+                <span class="font-medium">Dashboard</span>
+            </button>
+            <button onclick="showView('databases')"
+                class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition-all duration-200 text-left group"
+                id="nav-databases">
+                <svg class="w-5 h-5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4">
+                    </path>
+                </svg>
+                <span class="font-medium">Databases</span>
+            </button>
+            <button onclick="showView('sql')"
+                class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition-all duration-200 text-left group"
+                id="nav-sql">
+                <svg class="w-5 h-5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path>
+                </svg>
+                <span class="font-medium">SQL Editor</span>
+            </button>
+            <button onclick="showView('logs')"
+                class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 transition-all duration-200 text-left group"
+                id="nav-logs">
+                <svg class="w-5 h-5 opacity-70 group-hover:opacity-100" fill="none" stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <span class="font-medium">Query Logs</span>
+            </button>
+        </nav>
+        <div class="p-6 mt-auto">
+            <div class="bg-slate-800/50 rounded-2xl p-4 border border-slate-700/50">
+                <div class="flex items-center gap-3 mb-2">
+                    <div class="w-2 h-2 bg-green-500 rounded-full shadow-[0_0_8px_rgba(34,197,94,0.6)]"></div>
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">System Online</span>
+                </div>
+                <p class="text-[10px] text-slate-500 leading-relaxed">PostgreSQL HA Cluster is running healthy.</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col overflow-hidden">
+        <!-- Top Header -->
+        <header
+            class="bg-white/80 backdrop-blur-md border-b border-slate-100 px-10 py-4 flex justify-between items-center z-10">
+            <div>
+                <h2 id="view-title" class="text-2xl font-bold text-slate-800 tracking-tight">Dashboard</h2>
+                <p class="text-xs text-slate-400 font-medium mt-0.5">Manage your cloud database infrastructure</p>
+            </div>
+            <div class="flex items-center gap-6">
+                <div id="cluster-status-badge"
+                    class="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-100 shadow-sm">
+                    <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                    CLUSTER ACTIVE
+                </div>
+                <div class="w-px h-6 bg-slate-200"></div>
+                <button class="text-slate-400 hover:text-slate-600 transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Content Area -->
+        <div class="flex-1 overflow-y-auto px-10 py-4">
+
+            <!-- Dashboard View -->
+            <div id="view-dashboard" class="view-section space-y-8">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="bg-white p-8 rounded-3xl soft-shadow border border-slate-100 lg:col-span-1">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em]">Nodes Status
+                            </h3>
+                            <span
+                                class="text-[10px] font-bold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded">LIVE</span>
+                        </div>
+                        <div id="container-list" class="grid grid-cols-1 gap-2">
+                            <!-- Containers -->
+                        </div>
+                    </div>
+                    <div class="bg-white p-8 rounded-3xl soft-shadow border border-slate-100 lg:col-span-2">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em]">Cluster Scaling
+                            </h3>
+                            <svg class="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+                            </svg>
+                        </div>
+                        <div class="bg-indigo-50/50 border border-indigo-100/50 rounded-2xl p-5 mb-8">
+                            <div class="flex gap-4">
+                                <div class="p-2 bg-white rounded-xl shadow-sm h-fit">
+                                    <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                </div>
+                                <p class="text-sm text-indigo-900/70 leading-relaxed">
+                                    Scaling replicas will trigger a rolling update of the HAProxy configuration.
+                                    New replicas will automatically synchronize from the master node.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex items-end gap-6 max-w-lg">
+                            <div class="flex-1">
+                                <label
+                                    class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 ml-1">Desired
+                                    Replicas</label>
+                                <div class="relative">
+                                    <input type="number" id="replica-count" value="2" min="1" max="10"
+                                        oninput="this.dataset.touched=true"
+                                        class="w-full bg-slate-50 border-none rounded-2xl p-4 pl-6 text-slate-700 font-bold focus:ring-2 focus:ring-indigo-500/20 outline-none transition-all duration-200">
+                                </div>
+                            </div>
+                            <button onclick="scaleCluster()"
+                                class="bg-indigo-600 text-white px-10 py-4 rounded-2xl font-bold hover:bg-indigo-700 transition-all duration-300 shadow-xl shadow-indigo-200 hover:shadow-indigo-300/50 active:scale-95">
+                                Update Cluster
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Databases View -->
+            <div id="view-databases" class="view-section hidden space-y-8">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    <div class="bg-white p-8 rounded-3xl soft-shadow border border-slate-100 lg:col-span-1">
+                        <div class="flex justify-between items-center mb-8">
+                            <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em]">Databases</h3>
+                        </div>
+                        <div class="flex gap-3 mb-6">
+                            <input type="text" id="new-db-name" placeholder="Database name..."
+                                class="flex-1 bg-slate-50 border-none rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500/20 transition-all">
+                            <button onclick="createDB()"
+                                class="bg-emerald-500 text-white px-5 py-3 rounded-xl text-sm font-bold hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-100 active:scale-95">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M12 4v16m8-8H4"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        <div id="db-list" class="grid grid-cols-1 gap-2">
+                            <!-- DBs -->
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-8 rounded-3xl soft-shadow border border-slate-100 lg:col-span-2">
+                        <div id="table-mgmt-placeholder"
+                            class="h-full flex flex-col items-center justify-center text-slate-300 py-24">
+                            <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-6">
+                                <svg class="w-10 h-10 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4">
+                                    </path>
+                                </svg>
+                            </div>
+                            <p class="font-semibold text-slate-400">Select a database to manage tables</p>
+                        </div>
+
+                        <div id="table-mgmt-content" class="hidden space-y-8">
+                            <div class="flex justify-between items-end">
+                                <div>
+                                    <p class="text-[10px] text-indigo-500 font-bold uppercase tracking-widest mb-1">
+                                        Active Database</p>
+                                    <h3 id="selected-db-name"
+                                        class="text-3xl font-extrabold text-slate-800 tracking-tight">Database Name</h3>
+                                </div>
+                                <div class="flex gap-3">
+                                    <button onclick="createNewTable()"
+                                        class="bg-indigo-600 text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 flex items-center gap-2 active:scale-95">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M12 4v16m8-8H4"></path>
+                                        </svg>
+                                        New Table
+                                    </button>
+                                    <button onclick="refreshTables()"
+                                        class="p-3 bg-slate-50 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-all">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                                            </path>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="table-list" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <!-- Tables -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-8 rounded-3xl soft-shadow border border-slate-100">
+                    <div class="flex items-center gap-3 mb-8">
+                        <div class="p-2 bg-amber-50 rounded-xl">
+                            <svg class="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z">
+                                </path>
+                            </svg>
+                        </div>
+                        <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em]">User Management</h3>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl">
+                        <div>
+                            <label
+                                class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 ml-1">Username</label>
+                            <input type="text" id="new-username" placeholder="e.g. app_user"
+                                class="w-full bg-slate-50 border-none rounded-xl px-5 py-4 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all">
+                        </div>
+                        <div>
+                            <label
+                                class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3 ml-1">Password</label>
+                            <input type="password" id="new-password" placeholder="••••••••"
+                                class="w-full bg-slate-50 border-none rounded-xl px-5 py-4 text-sm outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all">
+                        </div>
+                        <div class="flex items-end">
+                            <button onclick="createUser()"
+                                class="w-full bg-slate-800 text-white py-4 rounded-xl font-bold hover:bg-slate-900 transition-all shadow-lg shadow-slate-200 active:scale-95">
+                                Create User
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SQL Editor View -->
+        <div id="view-sql" class="view-section hidden space-y-8">
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+                <!-- Left Sidebar: Table Browser -->
+                <div class="lg:col-span-1 space-y-8">
+                    <div class="bg-white rounded-3xl soft-shadow border border-slate-100 overflow-hidden">
+                        <div class="bg-slate-50/50 px-6 py-4 border-b border-slate-100">
+                            <h3 class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Table Browser
+                            </h3>
+                        </div>
+                        <div class="p-6">
+                            <select id="db-select-sql" onchange="refreshSqlTables()"
+                                class="w-full bg-slate-50 border-none rounded-xl px-4 py-3 text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all mb-6">
+                                <!-- Options -->
+                            </select>
+                            <div id="sql-table-list"
+                                class="space-y-2 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+                                <p class="text-xs text-slate-400 text-center py-8">Select a database</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI SQL Assistant -->
+                    <div class="bg-slate-900 rounded-3xl soft-shadow p-8 text-white relative overflow-hidden group">
+                        <div
+                            class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-indigo-500/20 rounded-full blur-3xl group-hover:bg-indigo-500/40 transition-all duration-700">
+                        </div>
+                        <div class="relative z-10">
+                            <div class="flex items-center gap-3 mb-6">
+                                <div class="p-2 bg-indigo-500/20 rounded-lg">
+                                    <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                                    </svg>
+                                </div>
+                                <h3 class="font-bold text-sm tracking-tight">AI Assistant</h3>
+                            </div>
+                            <textarea id="ai-prompt" rows="3" placeholder="e.g. 'show all users'..."
+                                class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all mb-4 resize-none"></textarea>
+                            <button onclick="generateAIQuery()" id="ai-btn"
+                                class="w-full bg-indigo-600 text-white py-3 rounded-xl text-xs font-bold hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-900/20 active:scale-95">
+                                Generate SQL
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Side: Editor & Results -->
+                <div class="lg:col-span-3 space-y-8">
+                    <div class="bg-white rounded-3xl soft-shadow border border-slate-100 overflow-hidden flex flex-col">
+                        <div
+                            class="bg-slate-50/50 px-8 py-4 border-b border-slate-100 flex justify-between items-center">
+                            <div class="flex items-center gap-3">
+                                <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">SQL
+                                    Editor</span>
+                            </div>
+                            <div id="query-stats"
+                                class="text-[10px] font-mono text-slate-400 bg-slate-50 px-3 py-1 rounded-full border border-slate-100">
+                                Ready</div>
+                        </div>
+                        <div class="flex-1 border-b border-slate-50">
+                            <textarea id="sql-editor"></textarea>
+                        </div>
+                        <div class="p-6 bg-white flex justify-between items-center">
+                            <button onclick="editor.setValue('')"
+                                class="text-xs text-slate-400 hover:text-slate-600 font-bold transition-all px-4 py-2">
+                                Clear Editor
+                            </button>
+                            <button onclick="runQuery()"
+                                class="bg-slate-900 text-white px-10 py-4 rounded-2xl font-bold hover:bg-black transition-all shadow-xl shadow-slate-200 flex items-center gap-3 text-sm active:scale-95">
+                                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd"
+                                        d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z"
+                                        clip-rule="evenodd"></path>
+                                </svg>
+                                Run Query
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="query-result"
+                        class="bg-white rounded-3xl soft-shadow border border-slate-100 overflow-hidden min-h-[400px]">
+                        <div class="p-20 text-center">
+                            <div
+                                class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                                <svg class="w-10 h-10 text-slate-200" fill="none" stroke="currentColor"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4">
+                                    </path>
+                                </svg>
+                            </div>
+                            <p class="text-slate-400 text-sm font-semibold">Execute a query to see results here</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Logs View -->
+        <div id="view-logs" class="view-section hidden space-y-8">
+            <div class="bg-white rounded-3xl soft-shadow border border-slate-100 overflow-hidden">
+                <div class="bg-slate-50/50 px-8 py-6 border-b border-slate-100 flex justify-between items-center">
+                    <div>
+                        <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-[0.2em]">Query History</h3>
+                        <p class="text-[10px] text-slate-400 mt-1">Recent database operations and performance</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 bg-indigo-500 rounded-full"></span>
+                        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Live Updates</span>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-100">
+                        <thead class="bg-slate-50/50">
+                            <tr>
+                                <th
+                                    class="px-8 py-5 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                    Timestamp</th>
+                                <th
+                                    class="px-8 py-5 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                    Query</th>
+                                <th
+                                    class="px-8 py-5 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                    Duration</th>
+                                <th
+                                    class="px-8 py-5 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                    Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="log-list" class="divide-y divide-slate-50">
+                            <!-- Logs -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        </div>
+    </main>
+
+    <script>
+        let editor = CodeMirror.fromTextArea(document.getElementById('sql-editor'), {
+            mode: 'text/x-sql',
+            lineNumbers: true,
+            theme: 'default',
+            viewportMargin: Infinity
+        });
+
+        function showView(viewId) {
+            // Update URL hash
+            window.location.hash = viewId;
+
+            document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
+            document.getElementById('view-' + viewId).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById('nav-' + viewId).classList.add('active');
+
+            const titles = { dashboard: 'Dashboard', databases: 'Database Management', sql: 'SQL Query Editor', logs: 'Execution History' };
+            document.getElementById('view-title').innerText = titles[viewId];
+
+            if (viewId === 'sql') {
+                setTimeout(() => {
+                    editor.refresh();
+                    refreshSqlTables();
+                }, 10);
+            }
+        }
+
+        // Handle page reload with hash
+        window.addEventListener('load', () => {
+            const hash = window.location.hash.replace('#', '') || 'dashboard';
+            showView(hash);
+        });
+
+        async function refreshData() {
+            try {
+                const contRes = await fetch('/api/containers');
+                const containers = await contRes.json();
+
+                // Update replica count input if not touched
+                const replicaCount = containers.filter(c => c.name.startsWith('pg-replica-')).length;
+                const replicaInput = document.getElementById('replica-count');
+                if (!replicaInput.dataset.touched && replicaCount > 0) {
+                    replicaInput.value = replicaCount;
+                }
+
+                document.getElementById('container-list').innerHTML = containers.map(c => `
+                    <div class="flex items-center justify-between p-3 bg-slate-50/50 rounded-xl border border-slate-100 hover:bg-white hover:soft-shadow transition-all duration-300">
+                        <div class="flex items-center gap-2">
+                            <div class="relative">
+                                <div class="w-2 h-2 rounded-full ${c.status === 'running' ? 'bg-emerald-500' : 'bg-rose-500'}"></div>
+                                ${c.status === 'running' ? '<div class="absolute inset-0 w-2 h-2 rounded-full bg-emerald-500 animate-ping opacity-40"></div>' : ''}
+                            </div>
+                            <div class="flex flex-col">
+                                <span class="text-[11px] font-bold text-slate-700">${c.name}</span>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+
+                const dbRes = await fetch('/api/databases');
+                const dbs = await dbRes.json();
+                document.getElementById('db-list').innerHTML = dbs.map(db => `
+                    <div onclick="selectDatabase('${db}')" class="flex items-center gap-3 p-3 ${currentSelectedDB === db ? 'bg-indigo-50 border-indigo-200 ring-1 ring-indigo-100' : 'bg-white border-slate-100'} border rounded-xl soft-shadow hover:border-indigo-300 hover:bg-indigo-50/50 transition-all cursor-pointer group">
+                        <div class="p-2 ${currentSelectedDB === db ? 'bg-indigo-100' : 'bg-slate-50'} rounded-lg group-hover:bg-indigo-100 transition-all">
+                            <svg class="w-4 h-4 text-indigo-500" fill="currentColor" viewBox="0 0 20 20"><path d="M3 12v3c0 1.1.9 2 2 2h10a2 2 0 002-2v-3a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2zm2-1h10a1 1 0 011 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-3a1 1 0 011-1z"></path></svg>
+                        </div>
+                        <span class="text-xs font-bold text-slate-700">${db}</span>
+                    </div>
+                `).join('');
+
+                const dbSelectSql = document.getElementById('db-select-sql');
+                const currentValSql = dbSelectSql.value;
+
+                const optionsSql = dbs.map(db => `<option value="${db}" ${db === currentValSql ? 'selected' : ''}>${db}</option>`).join('');
+                dbSelectSql.innerHTML = optionsSql;
+
+                if (!currentValSql && dbs.length > 0) {
+                    refreshSqlTables();
+                }
+
+                const logRes = await fetch('/api/logs');
+                const logs = await logRes.json();
+                document.getElementById('log-list').innerHTML = logs.map(l => `
+                    <tr class="hover:bg-slate-50/50 transition-all group">
+                        <td class="px-8 py-5 whitespace-nowrap text-[11px] text-slate-400 font-bold">${new Date(l.timestamp).toLocaleString()}</td>
+                        <td class="px-8 py-5 text-[11px] font-mono text-slate-600 truncate max-w-md group-hover:text-indigo-600 transition-colors">${l.query}</td>
+                        <td class="px-8 py-5 whitespace-nowrap text-[11px] text-slate-500 font-mono">${(parseFloat(l.execution_time) || 0).toFixed(4)}s</td>
+                        <td class="px-8 py-5 whitespace-nowrap">
+                            <span class="px-3 py-1 rounded-full text-[9px] font-bold uppercase tracking-widest ${l.status === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}">
+                                ${l.status}
+                            </span>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) { console.error("Refresh failed", e); }
+        }
+
+        let currentSelectedDB = null;
+
+        async function selectDatabase(dbname) {
+            currentSelectedDB = dbname;
+            document.getElementById('table-mgmt-placeholder').classList.add('hidden');
+            document.getElementById('table-mgmt-content').classList.remove('hidden');
+            document.getElementById('selected-db-name').innerText = dbname;
+            refreshTables();
+        }
+
+        async function refreshTables() {
+            if (!currentSelectedDB) return;
+            const res = await fetch(`/api/databases/${currentSelectedDB}/tables`);
+            const tables = await res.json();
+            document.getElementById('table-list').innerHTML = tables.map(t => `
+                <div class="bg-slate-50/50 border border-slate-100 rounded-2xl p-6 flex flex-col justify-between hover:bg-white hover:soft-shadow hover:border-indigo-200 transition-all duration-300 group">
+                    <div class="flex justify-between items-start mb-6">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 bg-white rounded-xl soft-shadow group-hover:bg-indigo-50 transition-all">
+                                <svg class="w-5 h-5 text-slate-400 group-hover:text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                            </div>
+                            <span class="font-bold text-slate-700 tracking-tight">${t}</span>
+                        </div>
+                        <button onclick="dropTable('${t}')" class="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    </div>
+                    <div class="flex gap-3">
+                        <button onclick="viewTableSchema('${t}')" class="flex-1 bg-white border border-slate-100 text-slate-500 py-2.5 rounded-xl text-[10px] font-bold hover:bg-slate-50 hover:text-indigo-600 transition-all uppercase tracking-widest">Schema</button>
+                        <button onclick="queryTable('${t}')" class="flex-1 bg-slate-900 text-white py-2.5 rounded-xl text-[10px] font-bold hover:bg-black transition-all uppercase tracking-widest shadow-lg shadow-slate-200">Query</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function viewTableSchema(tablename) {
+            const res = await fetch(`/api/databases/${currentSelectedDB}/tables/${tablename}/schema`);
+            const schema = await res.json();
+            const schemaHtml = schema.map(c => `
+                <div class="flex justify-between items-center py-4 border-b border-slate-50 last:border-0">
+                    <div class="flex flex-col">
+                        <span class="font-mono text-xs font-bold text-slate-700">${c.name}</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <span class="text-[9px] bg-indigo-50 text-indigo-600 px-2 py-1 rounded-lg font-bold uppercase tracking-tighter">${c.type}</span>
+                        ${c.nullable === 'YES' ? '<span class="text-[9px] bg-slate-50 text-slate-400 px-2 py-1 rounded-lg font-bold uppercase tracking-tighter">NULL</span>' : '<span class="text-[9px] bg-rose-50 text-rose-500 px-2 py-1 rounded-lg font-bold uppercase tracking-tighter">NOT NULL</span>'}
+                    </div>
+                </div>
+            `).join('');
+
+            const modal = document.createElement('div');
+            modal.className = 'fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-300';
+            modal.innerHTML = `
+                <div class="bg-white rounded-[2.5rem] soft-shadow w-full max-w-md overflow-hidden slide-up">
+                    <div class="bg-slate-50/50 px-8 py-6 border-b border-slate-100 flex justify-between items-center">
+                        <div>
+                            <p class="text-[10px] text-indigo-500 font-bold uppercase tracking-widest mb-1">Table Schema</p>
+                            <h4 class="font-extrabold text-slate-800 text-xl">${tablename}</h4>
+                        </div>
+                        <button onclick="this.closest('.fixed').remove()" class="p-2 text-slate-400 hover:text-slate-600 hover:bg-white rounded-xl transition-all">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
+                    <div class="p-8 max-h-[60vh] overflow-y-auto custom-scrollbar">
+                        ${schemaHtml}
+                    </div>
+                    <div class="p-6 bg-slate-50/50 border-t border-slate-100 flex justify-end">
+                        <button onclick="this.closest('.fixed').remove()" class="bg-slate-900 text-white px-8 py-3 rounded-2xl text-sm font-bold hover:bg-black transition-all active:scale-95">Close</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+
+        async function dropTable(tablename) {
+            if (!confirm(`Are you sure you want to drop table "${tablename}"? This cannot be undone.`)) return;
+            await fetch(`/api/databases/${currentSelectedDB}/tables/${tablename}`, { method: 'DELETE' });
+            refreshTables();
+        }
+
+        function queryTable(tablename) {
+            document.getElementById('db-select-sql').value = currentSelectedDB;
+            refreshSqlTables();
+            editor.setValue(`SELECT * FROM ${tablename} LIMIT 10;`);
+            showView('sql');
+        }
+
+        function createNewTable() {
+            document.getElementById('db-select-sql').value = currentSelectedDB;
+            refreshSqlTables();
+            editor.setValue(`CREATE TABLE new_table (\n    id SERIAL PRIMARY KEY,\n    name TEXT NOT NULL,\n    created_at TIMESTAMP DEFAULT NOW()\n);`);
+            showView('sql');
+        }
+
+        async function scaleCluster() {
+            const replicas = document.getElementById('replica-count').value;
+            const btn = document.querySelector('button[onclick="scaleCluster()"]');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<svg class="animate-spin h-5 w-5 text-white mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+
+            try {
+                const res = await fetch('/api/cluster/scale', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ replicas: parseInt(replicas) })
+                });
+                const data = await res.json();
+                if (data.status === 'error') {
+                    alert('Scaling failed: ' + data.message);
+                }
+            } catch (e) {
+                alert('Error: ' + e.message);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                refreshData();
+            }
+        }
+
+        async function createDB() {
+            const name = document.getElementById('new-db-name').value;
+            if (!name) return;
+            await fetch('/api/databases', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            document.getElementById('new-db-name').value = '';
+            refreshData();
+        }
+
+        async function createUser() {
+            const username = document.getElementById('new-username').value;
+            const password = document.getElementById('new-password').value;
+            if (!username || !password) return;
+            await fetch('/api/users', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            document.getElementById('new-username').value = '';
+            document.getElementById('new-password').value = '';
+            alert('User created successfully');
+        }
+
+        async function generateAIQuery() {
+            const prompt = document.getElementById('ai-prompt').value;
+            if (!prompt) return;
+
+            const btn = document.getElementById('ai-btn');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<svg class="animate-spin h-5 w-5 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>';
+
+            try {
+                const response = await fetch('/api/ai/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt })
+                });
+                const data = await response.json();
+                if (data.sql) {
+                    editor.setValue(data.sql);
+                    // Clear prompt after success
+                    document.getElementById('ai-prompt').value = '';
+                } else {
+                    alert('AI could not generate SQL for this prompt.');
+                }
+            } catch (e) {
+                alert('Error generating AI SQL');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+            }
+        }
+
+        async function refreshSqlTables() {
+            const dbname = document.getElementById('db-select-sql').value;
+            if (!dbname) return;
+            const res = await fetch(`/api/databases/${dbname}/tables`);
+            const tables = await res.json();
+            document.getElementById('sql-table-list').innerHTML = tables.map(t => `
+                <div onclick="editor.setValue('SELECT * FROM ${t} LIMIT 10;')" class="flex items-center gap-3 p-4 hover:bg-indigo-50/50 rounded-2xl cursor-pointer group transition-all border border-transparent hover:border-indigo-100">
+                    <div class="p-2 bg-slate-50 rounded-xl group-hover:bg-white transition-all soft-shadow">
+                        <svg class="w-4 h-4 text-slate-400 group-hover:text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                    </div>
+                    <span class="text-xs text-slate-600 font-bold group-hover:text-indigo-700 tracking-tight">${t}</span>
+                </div>
+            `).join('');
+        }
+
+        async function runQuery() {
+            const query = editor.getValue();
+            const database = document.getElementById('db-select-sql').value;
+            const stats = document.getElementById('query-stats');
+            const resultDiv = document.getElementById('query-result');
+
+            if (!query.trim()) return;
+
+            stats.innerText = 'Executing...';
+            try {
+                const res = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query, database })
+                });
+                const data = await res.json();
+
+                const execTime = parseFloat(data.execution_time) || 0;
+                stats.innerText = `${execTime.toFixed(4)}s | ${data.status.toUpperCase()}`;
+
+                if (data.status === 'success') {
+                    if (Array.isArray(data.data)) {
+                        if (data.data.length === 0) {
+                            resultDiv.innerHTML = '<div class="p-20 text-center text-slate-400 font-bold">Query executed successfully. No rows returned.</div>';
+                        } else {
+                            const cols = Object.keys(data.data[0]);
+                            resultDiv.innerHTML = `
+                                <div class="overflow-x-auto">
+                                    <table class="min-w-full divide-y divide-slate-100 text-[11px]">
+                                        <thead class="bg-slate-50/50">
+                                            <tr>${cols.map(c => `<th class="px-8 py-5 text-left font-bold text-slate-400 uppercase tracking-widest">${c}</th>`).join('')}</tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-50">
+                                            ${data.data.map(row => `
+                                                <tr class="hover:bg-slate-50/30 transition-all">${cols.map(c => `<td class="px-8 py-5 text-slate-600 font-medium">${row[c]}</td>`).join('')}</tr>
+                                            `).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            `;
+                        }
+                    } else {
+                        resultDiv.innerHTML = `<div class="p-20 text-center text-emerald-600 font-extrabold text-lg">${data.data}</div>`;
+                    }
+                } else {
+                    resultDiv.innerHTML = `<div class="p-10 text-rose-600 font-mono text-xs bg-rose-50/50 border-t border-rose-100 leading-relaxed">${data.status}</div>`;
+                }
+            } catch (e) {
+                stats.innerText = 'Error';
+                resultDiv.innerHTML = `<div class="p-10 text-rose-600 font-mono text-xs bg-rose-50/50 border-t border-rose-100">Connection Error: ${e.message}</div>`;
+            }
+            refreshData();
+        }
+
+        refreshData();
+        setInterval(refreshData, 5000);
+    </script>
+</body>
+
+</html>
